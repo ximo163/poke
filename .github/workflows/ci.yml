@@ -14,24 +14,7 @@ jobs:
       - run: sh build.sh
       - name: probe
         run: |
-          uptime
-          cat /proc/mounts | grep ^/dev/
-          mkdir w && cat > w/c.yaml <<YAML
-          self: a
-          secret: "0123456789012345678901234567890123456789"
-          telegram: {token: t, chat_id: "1", api: "http://127.0.0.1:9"}
-          nodes: [{name: a, addrs: [127.0.0.1]}]
-          YAML
-          for i in 1 2 3; do
-            sudo GOTRACEBACK=all ./dist/poke-linux-amd64 run -c w/c.yaml > w/log$i 2>&1 &
-            sleep 2.5
-            echo "== $i"; for p in $(pgrep -f 'poke-linux-amd64 run'); do echo "$p $(sudo cat /proc/$p/comm)"; sudo cat /proc/$p/task/*/wchan; echo; sudo cat /proc/$p/task/*/stack | head -40; done
-            sudo pkill -QUIT -x poke-linux-amd6 || true
-            sleep 1
-            grep -B3 -A25 'metrics\.' w/log$i | head -60
+          for t in 1.1.1.1 8.8.8.8 9.9.9.9 '[2606:4700:4700::1111]' www.google.com www.microsoft.com www.cloudflare.com; do
+            curl -s -o /dev/null --connect-timeout 5 -w "$t dns=%{time_namelookup} connect=%{time_connect} err=%{errormsg}\n" "https://$t/" || true
           done
-          time sudo cat /proc/meminfo /proc/loadavg /proc/uptime >/dev/null
-          time sudo cat /proc/pressure/memory
-          time sudo sh -c 'cat /proc/[0-9]*/stat | wc -l'
-          time df
-          uptime
+      - run: bash test/e2e.sh

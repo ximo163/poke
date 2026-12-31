@@ -74,12 +74,17 @@ func serve(ctx context.Context, cfg *config.Config, ln net.Listener) {
 		WriteTimeout: 5 * time.Second,
 		ErrorLog:     log.New(io.Discard, "", 0), // 端口对公网开放，扫描器会刷屏
 	}
-	// 先自检再对外应答，否则别的节点会以为本机发不了 Telegram 而抢着汇报
-	a.engine.SetSelf(checker.Run(ctx), nil, nil)
+	// 先自检再对外应答，否则别的节点会以为本机发不了 Telegram 而抢着汇报。
+	// 限时是因为有目标不通或磁盘卡住时会很慢，而别的节点正等着应答
+	first, cancel := context.WithTimeout(ctx, 3*time.Second)
+	net := checker.Run(first)
 	select {
-	case <-a.sampler.first: // 等第一份数据，否则第一轮报告里没有内存、磁盘
-	case <-time.After(3 * time.Second): // 磁盘卡住时不能一直等
+	case <-a.sampler.first:
+	case <-first.Done():
 	}
+	cancel()
+	sample, _ := a.sampler.latest(time.Now())
+	a.engine.SetSelf(net, sample, nil)
 	go srv.Serve(ln)
 	defer srv.Close()
 
