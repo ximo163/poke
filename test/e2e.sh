@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 work=$(mktemp -d)
 messages=$work/messages.txt
 touch "$messages"
-python3 test/telegram.py "$messages" &
+python3 test/telegram.py "$messages" 127.0.0.1 &
 trap 'kill %1; sudo journalctl -u poke --no-pager | tail -50; echo "--- 收到的消息"; cat "$messages"' EXIT
 
 # 用普通用户加免密 sudo 登录，和很多云主机一样
@@ -45,5 +45,5 @@ ps -o rss=,args= -C poke
 # 再部署一次就是更新，要能替换正在运行的程序
 ./dist/poke-linux-amd64 deploy -c "$work/poke.yaml"
 ./dist/poke-linux-amd64 uninstall -c "$work/poke.yaml" ci
-! systemctl is-active --quiet poke
+if systemctl is-active --quiet poke; then echo "卸载后服务还在运行"; exit 1; fi
 echo 通过

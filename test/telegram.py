@@ -1,4 +1,4 @@
-# 假的 Telegram：把收到的消息逐条追加到参数指定的文件。
+# 假的 Telegram：把收到的消息逐条追加到文件。用法：telegram.py <文件> <监听地址>
 import json, sys
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
@@ -14,4 +14,4 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(b'{"ok":true}')
 
 
-HTTPServer(("127.0.0.1", 8099), Handler).serve_forever()
+HTTPServer((sys.argv[2], 8099), Handler).serve_forever()
