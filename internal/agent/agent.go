@@ -66,23 +66,6 @@ func serve(ctx context.Context, cfg *config.Config, ln net.Listener) {
 		sampler: sampler{done: time.Now(), first: make(chan struct{})},
 	}
 
-	srv := &http.Server{
-		Handler: wire.Handler(sealer,
-			func(r *wire.Report) { a.engine.Heard(r, time.Now()) },
-			func() *wire.Report { return a.engine.Report(time.Now()) }),
-		ReadTimeout:  5 * time.Second,
-		WriteTimeout: 5 * time.Second,
-		ErrorLog:     log.New(io.Discard, "", 0), // 端口对公网开放，扫描器会刷屏
-	}
-	// 先自检再对外应答，否则别的节点会以为本机发不了 Telegram 而抢着汇报
-	a.engine.SetSelf(checker.Run(ctx), nil, nil)
-	select {
-	case <-a.sampler.first: // 等第一份数据，否则第一轮报告里没有内存、磁盘
-	case <-time.After(3 * time.Second): // 磁盘卡住时不能一直等
-	}
-	go srv.Serve(ln)
-	defer srv.Close()
-
 	go func() {
 		for ctx.Err() == nil {
 			a.engine.Alive(time.Now())
@@ -94,6 +77,28 @@ func serve(ctx context.Context, cfg *config.Config, ln net.Listener) {
 		err := metrics.FollowKernel("/dev/kmsg", func(line string) { a.kernel.add(line, time.Now()) })
 		log.Printf("不能监视内核日志，其他检查不受影响：%v", err)
 	}()
+
+	srv := &http.Server{
+		Handler: wire.Handler(sealer,
+			func(r *wire.Report) { a.engine.Heard(r, time.Now()) },
+			func() *wire.Report { return a.engine.Report(time.Now()) }),
+		ReadTimeout:  5 * time.Second,
+		WriteTimeout: 5 * time.Second,
+		ErrorLog:     log.New(io.Discard, "", 0), // 端口对公网开放，扫描器会刷屏
+	}
+	// 先自检再对外应答，否则别的节点会以为本机发不了 Telegram 而抢着汇报。
+	// 限时是因为有目标不通或磁盘卡住时会很慢，而别的节点正等着应答
+	first, cancel := context.WithTimeout(ctx, 3*time.Second)
+	net := checker.Run(first)
+	select {
+	case <-a.sampler.first:
+	case <-first.Done():
+	}
+	cancel()
+	sample, _ := a.sampler.latest(time.Now())
+	a.engine.SetSelf(net, sample, nil)
+	go srv.Serve(ln)
+	defer srv.Close()
 
 	log.Printf("%s 已启动，端口 %d，共 %d 个节点", cfg.Self, cfg.Port, len(cfg.Nodes))
 	tick := time.NewTicker(cfg.Timing.Interval)
