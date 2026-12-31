@@ -1,0 +1,53 @@
+# poke 配置。改完在主 VPS 上运行 poke deploy，会同步到所有机器。
+# 含密钥，不要提交到 git。
+
+# 节点之间通信的密钥，自动生成，不用改
+secret: "@SECRET@"
+
+telegram:
+  token: ""     # 找 @BotFather 建机器人后得到
+  chat_id: ""   # 先给机器人发一句话，再打开 https://api.telegram.org/bot<token>/getUpdates 看 chat.id
+
+# 每台机器都要能连到其他机器的这个 TCP 端口
+port: 19610
+
+# 顺序就是接管顺序：第一台是主节点，它挂了由第二台汇报，依此类推
+nodes:
+  - name: main
+    addrs: [203.0.113.1]                 # 只能写 IP，可以写多个（公网、Tailscale），通一个就算活着
+    ssh: local                           # 就是运行 poke deploy 的这台
+
+  - name: vps-2
+    addrs: [203.0.113.2, 100.64.0.2]
+    ssh: root@203.0.113.2                # 也可以写 ssh://root@IP:2222，或 ~/.ssh/config 里的别名
+    # checks:                            # 可选：业务检查
+    #   - {name: freqtrade 接口, tcp: "127.0.0.1:9093"}
+    #   - {name: freqtrade 容器, container: freqtrade}
+    # limits: {swap_of_ram_pct: 250}     # 可选：只给这台改阈值
+
+# 可选：所有 VPS 同时出事时的最后一道保险。
+# 在 https://healthchecks.io 建一个检查（周期 1 分钟、宽限 5 分钟）并接上 Telegram，把地址填这里。
+# watchdog_url: https://hc-ping.com/xxxxxxxx
+
+# 以下都是默认值，需要时去掉注释再改
+# daily_report: {at: "09:00", timezone: Asia/Shanghai}   # at: "off" 关闭
+# limits:                    # 写 0 表示不检查这一项
+#   mem_available_pct: 10    # 可用内存低于百分之几
+#   swap_of_ram_pct: 100     # 已用 Swap 达到物理内存的百分之几
+#   mem_stall_pct: 10        # 最近一分钟有百分之几的时间所有进程都在等内存
+#   blocked_procs: 5         # 卡在磁盘读写上的进程数
+#   load_per_cpu: 4          # 每个 CPU 核的负载
+#   disk_pct: 90             # 磁盘空间或 inode 用掉百分之几
+# timing:
+#   interval: 10s            # 心跳间隔
+#   down_after: 1m           # 多久没消息算失联
+#   link_after: 3m           # 只有部分节点连不上时，持续多久才提醒
+#   clear_after: 1m          # 恢复稳定多久才报恢复
+#   remind_every: 1h         # 一直没恢复时多久再提醒一次
+#   sustain: 3m              # 资源超限持续多久才报
+#   check_after: 1m          # DNS、Telegram、业务检查失败多久才报
+#   kernel_hold: 2h          # 内核报错多久没再出现才算恢复
+# self_check:                # 判断是不是自己断网，任意一个通就算有网
+#   ips: ["1.1.1.1:443", "8.8.8.8:443", "9.9.9.9:443", "[2606:4700:4700::1111]:443"]
+#   domains: [www.google.com, www.microsoft.com, www.cloudflare.com]
+#   dns: ["1.1.1.1:53", "8.8.8.8:53"]   # 系统 DNS 坏了时改用它们来发 Telegram

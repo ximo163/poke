@@ -1,0 +1,19 @@
+[Unit]
+Description=poke server health monitor
+After=network.target
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/local/bin/poke run
+Restart=always
+RestartSec=5
+# 机器内存紧张时，监控程序要最后一个倒下：不进 Swap，也不被优先杀掉
+Environment=GOMEMLIMIT=32MiB
+MemorySwapMax=0
+OOMScoreAdjust=-900
+NoNewPrivileges=yes
+ProtectSystem=strict
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
