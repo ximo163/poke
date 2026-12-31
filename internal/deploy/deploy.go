@@ -57,11 +57,14 @@ func (d *Deployer) Deploy(ctx context.Context, cfg *config.Config) error {
 	// 每个阶段都等所有机器做完再往下走。先全部传好再一起重启，
 	// 这样先启动的机器不会因为别人还没装好而告警。
 	phase := func(work func(config.Node, Runner) (string, error)) {
-		var wg sync.WaitGroup
+		var todo []config.Node // 先定好名单：开工后 failed 会被并发修改
 		for _, n := range cfg.Nodes {
-			if failed[n.Name] {
-				continue
+			if !failed[n.Name] {
+				todo = append(todo, n)
 			}
+		}
+		var wg sync.WaitGroup
+		for _, n := range todo {
 			wg.Go(func() {
 				out, err := work(n, d.Connect(n))
 				if err != nil {
