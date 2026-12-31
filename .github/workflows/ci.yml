@@ -17,6 +17,12 @@ jobs:
           for t in 1.1.1.1 8.8.8.8 9.9.9.9 '[2606:4700:4700::1111]' www.google.com www.microsoft.com www.cloudflare.com; do
             curl -s -o /dev/null --connect-timeout 5 -w "$t dns=%{time_namelookup} connect=%{time_connect} err=%{errormsg}\n" "https://$t/" || true
           done
-      - run: go test ./internal/netcheck -run ZZ -v
-      - run: CGO_ENABLED=0 GODEBUG=netdns=go+2 go test ./internal/netcheck -run ZZ -v
-      - run: cat /etc/resolv.conf /etc/nsswitch.conf /etc/hosts
+      - run: |
+          go test -c -o zz ./internal/metrics && sudo ./zz -test.run ZZ -test.v
+          mkdir w && cat > w/c.yaml <<YAML
+          self: a
+          secret: "0123456789012345678901234567890123456789"
+          telegram: {token: t, chat_id: "1", api: "http://127.0.0.1:9"}
+          nodes: [{name: a, addrs: [127.0.0.1]}]
+          YAML
+          sudo sh -c 'GOTRACEBACK=all ./dist/poke-linux-amd64 run -c w/c.yaml > w/log 2>&1 & p=$!; sleep 1.5; kill -QUIT $p; sleep 1; cat w/log'
