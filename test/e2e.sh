@@ -38,7 +38,7 @@ sudo poke status | tee "$work/status.txt"
 grep -q '磁盘 /' "$work/status.txt"
 
 echo 'freqtrade: page allocation failure: order:0, mode:0x820(GFP_ATOMIC)' | sudo tee /dev/kmsg >/dev/null
-wait_for '内核申请不到内存'
+wait_for '内核报错：申请不到内存'
 
 ps -o rss=,args= -C poke
 

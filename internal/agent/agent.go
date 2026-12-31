@@ -74,6 +74,8 @@ func serve(ctx context.Context, cfg *config.Config, ln net.Listener) {
 		WriteTimeout: 5 * time.Second,
 		ErrorLog:     log.New(io.Discard, "", 0), // 端口对公网开放，扫描器会刷屏
 	}
+	// 先自检再对外应答，否则别的节点会以为本机发不了 Telegram 而抢着汇报
+	a.engine.SetSelf(checker.Run(ctx), nil, nil)
 	go srv.Serve(ln)
 	defer srv.Close()
 

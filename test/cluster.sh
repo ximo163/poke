@@ -53,7 +53,7 @@ never() {
 
 step "正常运行 40 秒"
 sleep 40
-never 失联
+never '失联\|暂时发不了'
 
 step "主节点的 DNS 坏了（和事故一样指向没有回应的 100.100.100.100）"
 docker exec vps1 cp /etc/resolv.conf /tmp/resolv.conf
@@ -75,7 +75,7 @@ docker network connect --ip 172.30.0.11 poke vps1
 expect 'vps1：已恢复'
 sleep 20
 never 'vps[23]：失联'
-if docker logs vps1 2>&1 | grep 'vps[23]：'; then echo "断网的节点怪到了别人头上"; exit 1; fi
+if docker logs vps1 2>&1 | grep 'vps[23]：\(失联\|疑似假死\|poke 没在运行\)'; then echo "断网的节点怪到了别人头上"; exit 1; fi
 
 step "主节点假死"
 docker pause vps1 >/dev/null

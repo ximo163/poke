@@ -15,9 +15,9 @@ type KernelEvent struct {
 }
 
 var kernelEvents = []KernelEvent{
-	{"kernel-page-alloc", "内核申请不到内存", "page allocation failure"},
+	{"kernel-page-alloc", "申请不到内存", "page allocation failure"},
 	{"kernel-hung", "有进程卡死", "blocked for more than"},
-	{"kernel-oom", "内存耗尽，内核杀掉了进程", "Killed process"},
+	{"kernel-oom", "内存耗尽，杀掉了进程", "Killed process"},
 	{"kernel-readonly", "磁盘出错，变成只读", "Remounting filesystem read-only"},
 }
 
