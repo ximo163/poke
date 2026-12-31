@@ -31,6 +31,7 @@ type simNode struct {
 	dns     bool
 	tg      bool
 	fail    wire.Failure
+	sample  metrics.Sample
 	found   []finding
 	sustain sustainer
 }
@@ -48,7 +49,8 @@ func newCluster(t *testing.T, names ...string) *cluster {
 		if err != nil {
 			t.Fatal(err)
 		}
-		c.nodes[self] = &simNode{cfg: cfg, engine: NewEngine(cfg, c.now), on: true, net: true, dns: true, tg: true, fail: wire.Unreachable}
+		c.nodes[self] = &simNode{cfg: cfg, engine: NewEngine(cfg, c.now), on: true, net: true, dns: true, tg: true, fail: wire.Unreachable,
+			sample: metrics.Sample{CPUs: 1, MemTotal: 950 << 20, MemAvailable: 50 << 20, UptimeSec: 9999}}
 	}
 	return c
 }
@@ -87,7 +89,8 @@ func (c *cluster) run(d time.Duration) {
 			if n.net {
 				res.Reached = []string{"1.1.1.1"}
 			}
-			n.engine.SetSelf(res, &metrics.Sample{CPUs: 1, MemTotal: 950 << 20, MemAvailable: 50 << 20, UptimeSec: 9999},
+			sample := n.sample
+			n.engine.SetSelf(res, &sample,
 				n.sustain.update(name, c.now, n.found))
 			if m := n.engine.Step(c.now); m != nil {
 				ok := n.net && n.tg

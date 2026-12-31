@@ -17,9 +17,15 @@ chmod 600 ~/.ssh/authorized_keys
 chmod go-w ~
 sudo systemctl start ssh
 
+# 一个真的占着 800M 内存的容器，看告警能不能点出它的名字
+docker run -d --name hog python:3-alpine python -c "x = b'x' * (800 << 20); import time; time.sleep(9999)" >/dev/null
+sleep 5
+
 cat > "$work/poke.yaml" <<YAML
 secret: "$(openssl rand -hex 32)"
 telegram: {token: t, chat_id: "1", api: "http://127.0.0.1:8099"}
+limits: {mem_available_pct: 100} # 让内存告警一定触发
+timing: {sustain: 5s}
 nodes:
   - {name: ci, addrs: [127.0.0.1], ssh: "$USER@127.0.0.1"}
 YAML
@@ -39,6 +45,9 @@ grep -q '磁盘 /' "$work/status.txt"
 
 echo 'freqtrade: page allocation failure: order:0, mode:0x820(GFP_ATOMIC)' | sudo tee /dev/kmsg >/dev/null
 wait_for '内核报错：申请不到内存'
+wait_for '内存快用完了'
+wait_for '占内存最多'
+wait_for '· 容器 hog 8[0-9][0-9]M'
 
 ps -o rss=,args= -C poke
 

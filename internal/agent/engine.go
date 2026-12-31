@@ -16,6 +16,7 @@ import (
 const (
 	maxClockSkew  = 2 * time.Minute
 	notifyBackoff = time.Minute // 发送失败后先让别的节点来发
+	worseBy       = 1.5         // 比上次告警时严重这么多倍就再报一次
 	dailyWindow   = 10 * time.Minute
 	stallGap      = 15 * time.Second // 每秒一次的 Alive 隔了这么久，说明本机卡住过
 )
@@ -47,11 +48,14 @@ type peer struct {
 	requestMs int64 // 对方上一次心跳请求的时间戳，防重放
 	failure   wire.Failure
 	misses    int // 连续几次没有应答
+	history   history
 }
 
 type announcement struct {
 	problem  wire.Problem
 	lastSent time.Time
+	told     float64   // 上次告诉用户时的严重程度
+	reminds  int       // 自上次变严重以来提醒过几次
 	clearing time.Time // 从何时起不再异常
 }
 
@@ -87,7 +91,7 @@ func (e *Engine) Heard(r *wire.Report, now time.Time) {
 		return // 不认识，或者是旧消息重放。时钟偏差大的节点仍可通过 Answered 证明自己活着
 	}
 	p.requestMs = r.SentMs
-	p.report, p.seen, p.misses = r, now, 0
+	p.heard(r, now)
 }
 
 // Answered 处理本机去问对方的结果。
@@ -103,7 +107,14 @@ func (e *Engine) Answered(name string, r *wire.Report, failure wire.Failure, now
 		p.misses++
 		return
 	}
+	p.heard(r, now)
+}
+
+func (p *peer) heard(r *wire.Report, now time.Time) {
 	p.report, p.seen, p.misses = r, now, 0
+	if r.Metrics != nil {
+		p.history.add(now, r.Metrics)
+	}
 }
 
 // Report 是本机当前要告诉其他节点的内容。
@@ -259,7 +270,7 @@ func (e *Engine) Step(now time.Time) *Message {
 		e.adopt(now)
 	}
 
-	var opens, reminds, closes []string // 问题 ID
+	var opens, worse, reminds, closes []string // 问题 ID
 	if leading {
 		handled := map[string]bool{}
 		for _, p := range e.peers {
@@ -285,7 +296,12 @@ func (e *Engine) Step(now time.Time) *Message {
 		switch {
 		case on:
 			a.problem, a.clearing = p, time.Time{}
-			if !p.Quiet && now.Sub(a.lastSent) >= e.cfg.Timing.RemindEvery {
+			quietFor := now.Sub(a.lastSent)
+			switch {
+			case p.Quiet:
+			case p.Value >= a.told*worseBy && a.told > 0 && quietFor >= e.cfg.Timing.CheckAfter:
+				worse = append(worse, id)
+			case quietFor >= e.remindGap(a.reminds):
 				reminds = append(reminds, id)
 			}
 		case held(a.problem):
@@ -307,6 +323,9 @@ func (e *Engine) Step(now time.Time) *Message {
 	}
 	if n := e.allPeersDown(opens, active); n > 1 {
 		parts = append(parts, "⚠️ 其他节点同时全部失联，而本机上网正常。更可能是本机到它们的线路或防火墙有问题，先别急着重启它们")
+	}
+	for _, id := range worse {
+		parts = append(parts, "📈 更严重了："+describe(active[id]))
 	}
 	for _, id := range reminds {
 		p := active[id]
@@ -336,10 +355,15 @@ func (e *Engine) Step(now time.Time) *Message {
 				return
 			}
 			for _, id := range opens {
-				e.announced[id] = &announcement{problem: active[id], lastSent: now}
+				e.announced[id] = &announcement{problem: active[id], lastSent: now, told: active[id].Value}
+			}
+			for _, id := range worse {
+				a := e.announced[id]
+				a.lastSent, a.told, a.reminds = now, active[id].Value, 0
 			}
 			for _, id := range reminds {
 				e.announced[id].lastSent = now
+				e.announced[id].reminds++
 			}
 			for _, id := range closes {
 				delete(e.announced, id)
@@ -349,6 +373,15 @@ func (e *Engine) Step(now time.Time) *Message {
 			}
 		},
 	}
+}
+
+// remindGap 每提醒一次间隔加倍。一直发同样的消息只会让人静音，错过真正恶化的那条。
+func (e *Engine) remindGap(reminds int) time.Duration {
+	gap, most := e.cfg.Timing.RemindEvery, e.cfg.Timing.RemindMax
+	for ; reminds > 0 && gap < most; reminds-- {
+		gap *= 2
+	}
+	return min(gap, most)
 }
 
 // active 列出整个集群当前的问题。held 说明某个问题现在无从判断（比如机器已经失联），
@@ -437,6 +470,16 @@ func (e *Engine) downProblem(name string, p *peer, v verdict, now time.Time) wir
 	d = append(d, "本机上网正常，能访问："+strings.Join(e.net.Reached, "、"))
 	if p.report != nil && p.report.Metrics != nil {
 		d = append(d, fmt.Sprintf("失联前的数据（%s前）：%s", span(now.Sub(p.seen)), brief(p.report.Metrics)))
+		if h := p.history.lastHour(); h != "" {
+			d = append(d, h)
+		}
+		var open []string
+		for _, q := range p.report.Problems {
+			open = append(open, q.Title)
+		}
+		if len(open) > 0 {
+			d = append(d, "当时还没解决的问题："+strings.Join(open, "；"))
+		}
 	}
 	out.Detail = strings.Join(d, "\n")
 	return out
@@ -465,7 +508,7 @@ func (e *Engine) adopt(now time.Time) {
 		}
 		for _, a := range p.report.Announced {
 			if e.announced[a.ID()] == nil {
-				e.announced[a.ID()] = &announcement{problem: a, lastSent: now}
+				e.announced[a.ID()] = &announcement{problem: a, lastSent: now, told: a.Value}
 			}
 		}
 		p.report.Announced = nil

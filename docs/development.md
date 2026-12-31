@@ -13,6 +13,7 @@ Windows 上可以编译和跑测试，但没有 `/proc`，常驻程序会报“�
 ## 测试
 
 - `internal/agent/engine_test.go`：用虚拟时钟模拟集群，覆盖断网、DNS 坏、主节点挂、线路不通、假死、时好时坏等场景。**改判定逻辑先在这里加场景。**
+- `internal/agent/history_test.go`：内存趋势、提醒间隔，以及真实事故的回放。
 - `internal/agent/agent_test.go`：三个节点走真实 TCP。
 - `test/e2e.sh`：只在 CI 里运行，通过 ssh 和 sudo 装到 CI 机器的 systemd 上，再往内核日志写一条报错，检查能否收到告警。
 - `test/cluster.sh`：只在 CI 里运行，三个容器组成集群，真的改坏 `resolv.conf`、断网、冻结进程、停掉业务容器，核对收到的和不该出现的消息。约 6 分钟。

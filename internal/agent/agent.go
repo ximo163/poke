@@ -36,6 +36,7 @@ type agent struct {
 	kernel  kernelLog
 	sustain sustainer
 	sampler sampler
+	history history // 本机的
 
 	lastWatchdog time.Time
 }
@@ -146,10 +147,13 @@ func (a *agent) step(ctx context.Context) {
 	now := time.Now()
 	sample, found := a.sampler.latest(now)
 	if sample != nil {
-		found = append(found, resourceFindings(sample, a.limits, a.cfg.Timing.Sustain)...)
+		a.history.add(now, sample)
+		found = append(found, resourceFindings(sample, a.limits, a.cfg.Timing)...)
+		found = append(found, a.history.trend(now, sample.MemTotal, a.limits[config.MemGrowthPct])...)
 	}
 	found = append(found, checks...)
 	found = append(found, a.kernel.findings(now, a.cfg.Timing.KernelHold)...)
+	blame(found, a.history.topUsers(now))
 	found = append(found, a.netFindings(net)...)
 	a.engine.SetSelf(net, sample, a.sustain.update(a.cfg.Self, now, found))
 
@@ -208,8 +212,18 @@ type sampler struct {
 }
 
 func (s *sampler) run(ctx context.Context, every time.Duration) {
+	var users []metrics.Usage
+	var usersAt time.Time
+	names := containerNames{}
 	for first := true; ctx.Err() == nil; first = false {
 		m, err := metrics.Read("/proc")
+		if err == nil {
+			if time.Since(usersAt) >= time.Minute { // 要逐个读进程，不用每次都做
+				users, usersAt = metrics.ReadUsage("/proc"), time.Now()
+				names.fill(ctx, users)
+			}
+			m.Users = users
+		}
 		s.mu.Lock()
 		s.err = err
 		if err == nil {

@@ -50,7 +50,8 @@ type Timing struct {
 	DownAfter   time.Duration `yaml:"down_after"`   // 多久没消息算失联
 	LinkAfter   time.Duration `yaml:"link_after"`   // 只有部分节点连不上，持续多久才提醒
 	ClearAfter  time.Duration `yaml:"clear_after"`  // 恢复要稳定多久才报
-	RemindEvery time.Duration `yaml:"remind_every"` // 没恢复时多久再提醒一次
+	RemindEvery time.Duration `yaml:"remind_every"` // 没恢复时多久再提醒一次，之后每次间隔加倍
+	RemindMax   time.Duration `yaml:"remind_max"`   // 提醒间隔最长拉到多久
 	Sustain     time.Duration `yaml:"sustain"`      // 资源超限持续多久才报
 	CheckAfter  time.Duration `yaml:"check_after"`  // DNS、Telegram、业务检查失败多久才报
 	KernelHold  time.Duration `yaml:"kernel_hold"`  // 内核报错多久没再出现才算恢复
@@ -85,6 +86,7 @@ const (
 	BlockedProcs    = "blocked_procs"
 	LoadPerCPU      = "load_per_cpu"
 	DiskPct         = "disk_pct"
+	MemGrowthPct    = "mem_growth_pct"
 )
 
 var defaultLimits = map[string]float64{
@@ -94,6 +96,7 @@ var defaultLimits = map[string]float64{
 	BlockedProcs:    5,
 	LoadPerCPU:      4,
 	DiskPct:         90,
+	MemGrowthPct:    15,
 }
 
 func defaults() Config {
@@ -107,6 +110,7 @@ func defaults() Config {
 			LinkAfter:   3 * time.Minute,
 			ClearAfter:  time.Minute,
 			RemindEvery: time.Hour,
+			RemindMax:   24 * time.Hour,
 			Sustain:     3 * time.Minute,
 			CheckAfter:  time.Minute,
 			KernelHold:  2 * time.Hour,
@@ -156,7 +160,7 @@ func (c *Config) validate() error {
 	t := c.Timing
 	for name, d := range map[string]time.Duration{
 		"interval": t.Interval, "down_after": t.DownAfter, "link_after": t.LinkAfter,
-		"clear_after": t.ClearAfter, "remind_every": t.RemindEvery, "sustain": t.Sustain,
+		"clear_after": t.ClearAfter, "remind_every": t.RemindEvery, "remind_max": t.RemindMax, "sustain": t.Sustain,
 		"check_after": t.CheckAfter, "kernel_hold": t.KernelHold,
 	} {
 		if d < time.Second {

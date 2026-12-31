@@ -50,6 +50,8 @@ type Problem struct {
 	Detail string `json:"detail,omitempty"`
 	Since  int64  `json:"since"`           // unix 秒
 	Quiet  bool   `json:"quiet,omitempty"` // 结束时不用发恢复消息
+	// 严重程度，越大越糟，只和同一个问题自己比；0 表示不分轻重
+	Value float64 `json:"value,omitempty"`
 }
 
 // ID 在整个集群里唯一。

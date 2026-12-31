@@ -38,14 +38,16 @@ nodes:
 #   blocked_procs: 5         # 卡在磁盘读写上的进程数
 #   load_per_cpu: 4          # 每个 CPU 核的负载
 #   disk_pct: 90             # 磁盘空间或 inode 用掉百分之几
+#   mem_growth_pct: 15       # 几天内持续多占了物理内存的百分之几
 # timing:
 #   interval: 10s            # 心跳间隔
 #   down_after: 1m           # 多久没消息算失联
 #   link_after: 3m           # 只有部分节点连不上时，持续多久才提醒
 #   clear_after: 1m          # 恢复稳定多久才报恢复
-#   remind_every: 1h         # 一直没恢复时多久再提醒一次
+#   remind_every: 1h         # 一直没恢复时多久再提醒一次，之后间隔每次加倍
+#   remind_max: 24h          # 提醒间隔最长拉到多久
 #   sustain: 3m              # 资源超限持续多久才报
-#   check_after: 1m          # DNS、Telegram、业务检查失败多久才报
+#   check_after: 1m          # DNS、Telegram、业务检查失败，或进程排队等内存，多久才报
 #   kernel_hold: 2h          # 内核报错多久没再出现才算恢复
 # self_check:                # 判断是不是自己断网，任意一个通就算有网
 #   ips: ["1.1.1.1:443", "8.8.8.8:443", "9.9.9.9:443", "[2606:4700:4700::1111]:443"]

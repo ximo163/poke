@@ -23,25 +23,25 @@ func TestResourceFindings(t *testing.T) {
 	limits := cfg.LimitsFor("a")
 	healthy := metrics.Sample{MemTotal: 4 << 30, MemAvailable: 2 << 30, SwapUsed: 100 << 20, Load1: 0.5, CPUs: 2,
 		UptimeSec: 99999, Disks: []metrics.Disk{{Mount: "/", UsedPct: 50, InodePct: 5}}}
-	if got := keys(resourceFindings(&healthy, limits, 0)); got != "" {
+	if got := keys(resourceFindings(&healthy, limits, config.Timing{})); got != "" {
 		t.Errorf("健康的机器不该有异常：%s", got)
 	}
 
 	// 事故那台机器重启后的数据：可用内存看着还有 651M，真正的征兆是 Swap
 	vultr := metrics.Sample{MemTotal: 950 << 20, MemAvailable: 651 << 20, SwapTotal: 11 << 30, SwapUsed: 2150 << 20, CPUs: 1, UptimeSec: 99999}
-	if got := keys(resourceFindings(&vultr, limits, 0)); got != "swap;" {
+	if got := keys(resourceFindings(&vultr, limits, config.Timing{})); got != "swap;" {
 		t.Errorf("得到 %s", got)
 	}
 
 	bad := metrics.Sample{MemTotal: 1000, MemAvailable: 50, SwapUsed: 1000, MemStall: 30, Blocked: 9, Load1: 9, CPUs: 1,
 		UptimeSec: 60, Disks: []metrics.Disk{{Mount: "/", UsedPct: 95, InodePct: 99}}}
-	if got := keys(resourceFindings(&bad, limits, 0)); got != "memory;swap;mem-stall;blocked;load;disk /;inode /;rebooted;" {
+	if got := keys(resourceFindings(&bad, limits, config.Timing{})); got != "memory;swap;mem-stall;blocked;load;disk /;inode /;rebooted;" {
 		t.Errorf("得到 %s", got)
 	}
 	for k := range limits {
 		limits[k] = 0
 	}
-	if got := keys(resourceFindings(&bad, limits, 0)); got != "rebooted;" {
+	if got := keys(resourceFindings(&bad, limits, config.Timing{})); got != "rebooted;" {
 		t.Errorf("阈值写 0 应当关闭检查：%s", got)
 	}
 }
@@ -69,7 +69,7 @@ func TestKernelLogHolds(t *testing.T) {
 	k.add("virtio_net renamed", now)
 	k.add("swapper/0: page allocation failure: order:0", now)
 	k.add("swapper/0: page allocation failure: order:0", now.Add(35*time.Minute))
-	if f := k.findings(now.Add(2*time.Hour), 2*time.Hour); len(f) != 1 || k.seen["kernel-page-alloc"].count != 2 {
+	if f := k.findings(now.Add(2*time.Hour), 2*time.Hour); len(f) != 1 || k.seen["kernel-page-alloc"].count != 2 || f[0].value != kernelBase {
 		t.Errorf("得到 %v", f)
 	}
 	if f := k.findings(now.Add(3*time.Hour), 2*time.Hour); len(f) != 0 {

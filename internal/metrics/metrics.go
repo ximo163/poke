@@ -23,6 +23,7 @@ type Sample struct {
 	Blocked      int     `json:"blocked"` // 不可中断睡眠（D 状态）的进程数
 	UptimeSec    int64   `json:"uptime_sec"`
 	Disks        []Disk  `json:"disks,omitempty"`
+	Users        []Usage `json:"users,omitempty"` // 占内存最多的，由调用方填
 }
 
 type Disk struct {

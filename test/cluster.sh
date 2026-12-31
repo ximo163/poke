@@ -69,6 +69,8 @@ expect 'vps1：已恢复'
 step "主节点断网"
 docker network disconnect poke vps1
 expect 'vps1：失联'
+expect '失联前的经过'
+expect '· 最后：可用内存'
 expect '— vps2 汇报（主节点 vps1 失联，临时接管）'
 sleep 40
 docker network connect --ip 172.30.0.11 poke vps1

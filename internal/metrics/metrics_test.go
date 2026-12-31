@@ -80,3 +80,22 @@ func TestMatchKernel(t *testing.T) {
 		}
 	}
 }
+
+func TestReadUsage(t *testing.T) {
+	proc := t.TempDir()
+	id := "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	add := func(pid, name, anon, swap, cgroup string) {
+		write(t, proc, pid+"/status", "Name:\t"+name+"\nVmRSS:\t999999 kB\nRssAnon:\t"+anon+" kB\nVmSwap:\t"+swap+" kB\n")
+		write(t, proc, pid+"/cgroup", cgroup)
+	}
+	add("10", "freqtrade", "102400", "204800", "0::/system.slice/docker-"+id+".scope\n")
+	add("11", "ccxt_ws", "1024", "0", "12:memory:/docker/"+id+"\n") // cgroup v1 的写法
+	add("20", "python3", "51200", "0", "0::/user.slice\n")
+	add("21", "python3", "51200", "0", "0::/user.slice\n")
+	write(t, proc, "2/status", "Name:\tkswapd0\n") // 内核线程
+
+	got := ReadUsage(proc)
+	if len(got) != 2 || got[0] != (Usage{id[:12], id, 301 << 20}) || got[1] != (Usage{"python3", "", 100 << 20}) {
+		t.Errorf("得到 %+v", got)
+	}
+}
