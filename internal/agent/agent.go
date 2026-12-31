@@ -63,7 +63,7 @@ func serve(ctx context.Context, cfg *config.Config, ln net.Listener) {
 		checker: checker,
 		tg:      telegram.New(cfg.Telegram, checker.DialContext),
 		limits:  cfg.LimitsFor(cfg.Self),
-		sampler: sampler{done: time.Now()},
+		sampler: sampler{done: time.Now(), first: make(chan struct{})},
 	}
 
 	srv := &http.Server{
@@ -76,6 +76,10 @@ func serve(ctx context.Context, cfg *config.Config, ln net.Listener) {
 	}
 	// 先自检再对外应答，否则别的节点会以为本机发不了 Telegram 而抢着汇报
 	a.engine.SetSelf(checker.Run(ctx), nil, nil)
+	select {
+	case <-a.sampler.first: // 等第一份数据，否则第一轮报告里没有内存、磁盘
+	case <-time.After(3 * time.Second): // 磁盘卡住时不能一直等
+	}
 	go srv.Serve(ln)
 	defer srv.Close()
 
@@ -194,11 +198,12 @@ type sampler struct {
 	mu     sync.Mutex
 	sample *metrics.Sample
 	err    error
-	done   time.Time // 最近一次成功的时间
+	done   time.Time     // 最近一次成功的时间
+	first  chan struct{} // 第一次采样结束后关闭
 }
 
 func (s *sampler) run(ctx context.Context, every time.Duration) {
-	for ctx.Err() == nil {
+	for first := true; ctx.Err() == nil; first = false {
 		m, err := metrics.Read("/proc")
 		s.mu.Lock()
 		s.err = err
@@ -206,6 +211,9 @@ func (s *sampler) run(ctx context.Context, every time.Duration) {
 			s.sample, s.done = m, time.Now()
 		}
 		s.mu.Unlock()
+		if first {
+			close(s.first)
+		}
 		select {
 		case <-ctx.Done():
 		case <-time.After(every):
